@@ -1,0 +1,6 @@
+{
+  "name": "SWMS — Smart Waste Management System",
+  "description": "Report it. Track it. See it cleaned. A civic-tech smart waste management platform with QR bins, photo-verified resolution, pickups, vehicle trips, hotspots, and Gemini AI waste analysis powered by Firebase.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

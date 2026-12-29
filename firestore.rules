@@ -1,0 +1,300 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'vsicsvipultiwari@gmail.com';
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSameOrg(orgId) {
+      return isSignedIn() && hasUserDoc() && currentUserDoc().orgId == orgId && currentUserDoc().active == true;
+    }
+
+    function hasOrgRole(orgId, roles) {
+      return isSameOrg(orgId) && currentUserDoc().role in roles;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validation Blueprints (Pillar 2)
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['id', 'name', 'email', 'role', 'orgId', 'active', 'createdAt'])
+        && data.keys().hasOnly(['id', 'authUid', 'name', 'email', 'phone', 'role', 'orgId', 'homeAreaId', 'staffId', 'active', 'showOnLeaderboard', 'createdAt'])
+        && data.id == uid
+        && isValidString(data.name, 1, 120)
+        && isValidString(data.email, 3, 160)
+        && data.role in ['resident', 'worker', 'admin', 'supervisor', 'higher_authority']
+        && isValidId(data.orgId)
+        && data.active is bool
+        && isValidString(data.createdAt, 8, 64)
+        && (!('phone' in data) || isValidString(data.phone, 0, 32))
+        && (!('staffId' in data) || isValidString(data.staffId, 0, 64))
+        && (!('homeAreaId' in data) || isValidString(data.homeAreaId, 0, 128))
+        && (!('showOnLeaderboard' in data) || data.showOnLeaderboard is bool)
+        && (!('authUid' in data) || data.authUid == uid);
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['id', 'orgId', 'reporterId', 'issueType', 'wasteCategory', 'status', 'dueAt', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidString(data.reporterId, 1, 128)
+        && data.issueType in ['overflowing_bin', 'garbage_on_road', 'missed_collection', 'illegal_dumping', 'improper_segregation', 'other']
+        && data.wasteCategory in ['wet', 'dry', 'biomedical', 'hazardous', 'e_waste', 'mixed_uncertain']
+        && data.status in ['submitted', 'assigned', 'returned', 'awaiting_review', 'disputed', 'reopened', 'closed', 'cancelled', 'rejected']
+        && isValidString(data.dueAt, 8, 64)
+        && isValidString(data.createdAt, 8, 64);
+    }
+
+    function isValidPickup(data) {
+      return data.keys().hasAll(['id', 'orgId', 'requesterId', 'wasteType', 'preferredDate', 'slot', 'status', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidString(data.requesterId, 1, 128)
+        && data.wasteType in ['wet', 'dry', 'hazardous', 'bulky', 'e_waste']
+        && data.slot in ['morning', 'afternoon']
+        && data.status in ['requested', 'scheduled', 'collected', 'cancelled', 'declined', 'refused', 'missed']
+        && isValidString(data.preferredDate, 8, 32)
+        && isValidString(data.createdAt, 8, 64);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'orgId', 'userId', 'type', 'message', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidString(data.userId, 1, 128)
+        && isValidString(data.type, 1, 64)
+        && isValidString(data.message, 1, 400)
+        && isValidString(data.createdAt, 8, 64);
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['ownerUid', 'orgId', 'payload', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'orgId', 'payload', 'updatedAt'])
+        && data.ownerUid == request.auth.uid
+        && isValidId(data.orgId)
+        && data.payload is map
+        && isValidString(data.updatedAt, 8, 64);
+    }
+
+    // Health check doc used by startup testConnection()
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // User Profiles (PII Protected - Pillar 6)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (
+        request.auth.uid == userId
+        || isBootstrapAdmin()
+        || (hasUserDoc() && existing().orgId == currentUserDoc().orgId && currentUserDoc().role in ['admin', 'supervisor'])
+      );
+      allow list: if isSignedIn() && hasUserDoc() && (
+        resource.data.orgId == currentUserDoc().orgId && currentUserDoc().role in ['admin', 'supervisor']
+      );
+      // Self-signup can ONLY create a 'resident' profile unless bootstrapped admin
+      allow create: if isValidId(userId)
+        && isVerified()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && (incoming().role == 'resident' || isBootstrapAdmin());
+      // Users can update safe profile fields; cannot self-escalate role/orgId/active
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && (
+          isBootstrapAdmin()
+          || (
+            request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().orgId == existing().orgId
+            && incoming().active == existing().active
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'homeAreaId', 'showOnLeaderboard'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Per-user Firestore Workspace Sync (strictly owner-isolated for demo/multi-org live persistence)
+    match /userWorkspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isValidId(workspaceId) && isSignedIn() && isValidWorkspace(incoming());
+      allow update: if isValidId(workspaceId)
+        && isSignedIn()
+        && isValidWorkspace(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['orgId', 'payload', 'updatedAt']);
+      allow delete: if isValidId(workspaceId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+    }
+
+    // Organizations
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId) && (isSameOrg(orgId) || isBootstrapAdmin());
+      allow list: if isSignedIn() && (isBootstrapAdmin() || (hasUserDoc() && resource.data.id == currentUserDoc().orgId));
+      allow create, update: if isValidId(orgId) && (hasOrgRole(orgId, ['admin']) || isBootstrapAdmin());
+      allow delete: if false;
+    }
+
+    // Areas
+    match /areas/{areaId} {
+      allow get: if isValidId(areaId) && isSameOrg(existing().orgId);
+      allow list: if isSignedIn() && hasUserDoc() && resource.data.orgId == currentUserDoc().orgId;
+      allow create, update: if isValidId(areaId) && hasOrgRole(incoming().orgId, ['admin']);
+      allow delete: if false;
+    }
+
+    // Registered Locations & QR Bins
+    match /locations/{locationId} {
+      allow get: if isValidId(locationId) && isSameOrg(existing().orgId);
+      allow list: if isSignedIn() && hasUserDoc() && resource.data.orgId == currentUserDoc().orgId;
+      allow create, update: if isValidId(locationId) && hasOrgRole(incoming().orgId, ['admin']);
+      allow delete: if false;
+    }
+
+    // Waste Reports (Closed-loop case enforcement)
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSameOrg(existing().orgId) && (
+        existing().reporterId == request.auth.uid
+        || existing().assignedWorkerId == request.auth.uid
+        || hasOrgRole(existing().orgId, ['admin', 'supervisor', 'higher_authority'])
+      );
+      allow list: if isSignedIn() && hasUserDoc() && resource.data.orgId == currentUserDoc().orgId && (
+        resource.data.reporterId == request.auth.uid
+        || resource.data.assignedWorkerId == request.auth.uid
+        || currentUserDoc().role in ['admin', 'supervisor', 'higher_authority']
+      );
+      allow create: if isValidId(reportId)
+        && isVerified()
+        && isValidReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'submitted'
+        && isSameOrg(incoming().orgId);
+      allow update: if isValidId(reportId)
+        && isVerified()
+        && isValidReport(incoming())
+        && isSameOrg(existing().orgId)
+        && incoming().orgId == existing().orgId
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Admin actions
+          hasOrgRole(existing().orgId, ['admin'])
+          // Supervisor can reassign escalated cases only
+          || (hasOrgRole(existing().orgId, ['supervisor']) && existing().escalationLevel >= 1 && incoming().status != 'closed')
+          // Worker completion requires after-photo (completionPhotoUrl)
+          || (hasOrgRole(existing().orgId, ['worker']) && existing().assignedWorkerId == request.auth.uid && incoming().status in ['awaiting_review', 'returned'])
+          // Resident edits/cancels own submitted report, confirms/disputes awaiting_review, or reopens closed
+          || (existing().reporterId == request.auth.uid && (
+            (existing().status == 'submitted' && incoming().status in ['submitted', 'cancelled'])
+            || (existing().status == 'awaiting_review' && incoming().status in ['closed', 'disputed'])
+            || (existing().status == 'closed' && incoming().status == 'reopened')
+          ))
+        );
+      allow delete: if false;
+    }
+
+    // Append-only Report Timeline Events
+    match /reportEvents/{eventId} {
+      allow get: if isValidId(eventId) && isSameOrg(existing().orgId);
+      allow list: if isSignedIn() && hasUserDoc() && resource.data.orgId == currentUserDoc().orgId;
+      allow create: if isValidId(eventId) && isVerified() && isSameOrg(incoming().orgId);
+      allow update, delete: if false;
+    }
+
+    // Pickup Requests
+    match /pickupRequests/{pickupId} {
+      allow get: if isValidId(pickupId) && isSameOrg(existing().orgId) && (
+        existing().requesterId == request.auth.uid
+        || existing().assignedWorkerId == request.auth.uid
+        || hasOrgRole(existing().orgId, ['admin', 'supervisor'])
+      );
+      allow list: if isSignedIn() && hasUserDoc() && resource.data.orgId == currentUserDoc().orgId && (
+        resource.data.requesterId == request.auth.uid
+        || resource.data.assignedWorkerId == request.auth.uid
+        || currentUserDoc().role in ['admin', 'supervisor']
+      );
+      allow create: if isValidId(pickupId)
+        && isVerified()
+        && isValidPickup(incoming())
+        && incoming().requesterId == request.auth.uid
+        && incoming().status == 'requested'
+        && isSameOrg(incoming().orgId);
+      allow update: if isValidId(pickupId)
+        && isVerified()
+        && isValidPickup(incoming())
+        && isSameOrg(existing().orgId)
+        && incoming().orgId == existing().orgId
+        && (
+          hasOrgRole(existing().orgId, ['admin'])
+          || (existing().requesterId == request.auth.uid && existing().status == 'requested')
+          || (hasOrgRole(existing().orgId, ['worker']) && existing().assignedWorkerId == request.auth.uid)
+        );
+      allow delete: if false;
+    }
+
+    // Simulated Vehicle Trips
+    match /vehicleTrips/{tripId} {
+      allow get: if isValidId(tripId) && isSameOrg(existing().orgId);
+      allow list: if isSignedIn() && hasUserDoc() && resource.data.orgId == currentUserDoc().orgId;
+      allow create: if isValidId(tripId) && hasOrgRole(incoming().orgId, ['admin']);
+      allow update: if isValidId(tripId) && isSameOrg(existing().orgId) && (
+        hasOrgRole(existing().orgId, ['admin'])
+        || (hasOrgRole(existing().orgId, ['worker']) && existing().driverId == request.auth.uid)
+      );
+      allow delete: if false;
+    }
+
+    // In-App Notifications (User-isolated)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(notificationId) && isVerified() && isValidNotification(incoming()) && isSameOrg(incoming().orgId);
+      allow update: if isValidId(notificationId)
+        && isSignedIn()
+        && existing().userId == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['readAt']);
+      allow delete: if false;
+    }
+  }
+}

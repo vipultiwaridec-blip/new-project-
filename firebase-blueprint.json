@@ -1,0 +1,206 @@
+{
+  "entities": {
+    "Organization": {
+      "title": "Organization",
+      "description": "A municipality ward, residential society, campus, or public place isolated by orgId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["ward", "society", "campus", "public_place"] },
+        "isDemo": { "type": "boolean" },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "settings": { "type": "object" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "type", "timezone", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with strict role and orgId isolation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "role": { "type": "string", "enum": ["resident", "worker", "admin", "supervisor", "higher_authority"] },
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "homeAreaId": { "type": "string", "maxLength": 128 },
+        "staffId": { "type": "string", "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "showOnLeaderboard": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "email", "role", "orgId", "active", "createdAt"]
+    },
+    "Area": {
+      "title": "Area",
+      "description": "Managed geographical zone or block inside an organization.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "orgId", "name", "active", "createdAt"]
+    },
+    "Location": {
+      "title": "Location",
+      "description": "Registered dustbin, waste spot, or disposal site with random QR token.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "areaId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 140 },
+        "kind": { "type": "string", "enum": ["bin", "spot", "disposal_site"] },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "address": { "type": "string", "maxLength": 240 },
+        "qrToken": { "type": "string", "maxLength": 64 },
+        "geofenceM": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "orgId", "areaId", "name", "kind", "qrToken", "active", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Waste complaint tracking the full closed-loop lifecycle with photo proof.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "locationId": { "type": "string", "maxLength": 128 },
+        "areaId": { "type": "string", "maxLength": 128 },
+        "issueType": { "type": "string", "enum": ["overflowing_bin", "garbage_on_road", "missed_collection", "illegal_dumping", "improper_segregation", "other"] },
+        "wasteCategory": { "type": "string", "enum": ["wet", "dry", "biomedical", "hazardous", "e_waste", "mixed_uncertain"] },
+        "aiCategory": { "type": "string", "maxLength": 64 },
+        "aiConfidence": { "type": "string", "maxLength": 32 },
+        "aiHazard": { "type": "boolean" },
+        "aiReason": { "type": "string", "maxLength": 300 },
+        "note": { "type": "string", "maxLength": 1000 },
+        "photoUrl": { "type": "string", "maxLength": 500000 },
+        "status": { "type": "string", "enum": ["submitted", "assigned", "returned", "awaiting_review", "disputed", "reopened", "closed", "cancelled", "rejected"] },
+        "assignedWorkerId": { "type": "string", "maxLength": 128 },
+        "dueAt": { "type": "string", "maxLength": 64 },
+        "escalationLevel": { "type": "number" },
+        "farFromSite": { "type": "boolean" },
+        "locationMismatch": { "type": "boolean" },
+        "isNewIncident": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "orgId", "reporterId", "issueType", "wasteCategory", "status", "dueAt", "createdAt"]
+    },
+    "PickupRequest": {
+      "title": "PickupRequest",
+      "description": "Scheduled doorstep waste pickup request with segregation tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "requesterId": { "type": "string", "maxLength": 128 },
+        "wasteType": { "type": "string", "enum": ["wet", "dry", "hazardous", "bulky", "e_waste"] },
+        "preferredDate": { "type": "string", "maxLength": 32 },
+        "slot": { "type": "string", "enum": ["morning", "afternoon"] },
+        "status": { "type": "string", "enum": ["requested", "scheduled", "collected", "cancelled", "declined", "refused", "missed"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "orgId", "requesterId", "wasteType", "preferredDate", "slot", "status", "createdAt"]
+    },
+    "VehicleTrip": {
+      "title": "VehicleTrip",
+      "description": "Simulated vehicle collection trip tracked via driver phone taps.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "vehicleId": { "type": "string", "maxLength": 128 },
+        "driverId": { "type": "string", "maxLength": 128 },
+        "tripDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["planned", "in_progress", "completed"] },
+        "disposalCheck": { "type": "string", "enum": ["pending", "verified", "outside_geofence", "no_scan"] },
+        "isSimulated": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "orgId", "vehicleId", "driverId", "tripDate", "status", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification entry for case updates, escalations, and rewards.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "maxLength": 64 },
+        "recordType": { "type": "string", "maxLength": 64 },
+        "recordId": { "type": "string", "maxLength": 128 },
+        "message": { "type": "string", "maxLength": 400 },
+        "readAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "orgId", "userId", "type", "message", "createdAt"]
+    },
+    "OrgSnapshot": {
+      "title": "OrgSnapshot",
+      "description": "Per-user workspace state snapshot for fast single-read Firestore sync of demo organizations.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "payload": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerUid", "orgId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Organization configuration and SLA settings."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles keyed by Firebase Auth UID (PII protected)."
+    },
+    "/areas/{areaId}": {
+      "schema": { "$ref": "#/entities/Area" },
+      "description": "Managed areas/blocks within organizations."
+    },
+    "/locations/{locationId}": {
+      "schema": { "$ref": "#/entities/Location" },
+      "description": "Registered QR dustbins, waste spots, and disposal sites."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Waste issue reports with photo proof and SLA tracking."
+    },
+    "/reportEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Append-only timeline events for reports."
+    },
+    "/pickupRequests/{pickupId}": {
+      "schema": { "$ref": "#/entities/PickupRequest" },
+      "description": "Scheduled doorstep pickup requests."
+    },
+    "/vehicleTrips/{tripId}": {
+      "schema": { "$ref": "#/entities/VehicleTrip" },
+      "description": "Simulated vehicle collection trips."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "In-app notifications per user."
+    },
+    "/userWorkspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/OrgSnapshot" },
+      "description": "Isolated Firestore workspace state synced per authenticated user (owner-only)."
+    }
+  }
+}
