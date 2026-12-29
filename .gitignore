@@ -1,8 +1,35 @@
-node_modules/
-build/
-dist/
-coverage/
 .DS_Store
-*.log
-.env*
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env.locals
+.env
+.env.*
 !.env.example
+# Kept on this computer only (internal notes, not part of the shared repo)
+/CLAUDE.md
+/AGENT.md
+/ROADMAP.md
+/PHASE-*.md
+/PROPOSED-SOLUTION-AUDIT.md
+/RESEARCH-*.md
+/RESEARCH/
+/INPUTS/
+/SYSTEM DIAGRAMS/
+/PROBLEM STATEMENT DETAIL/
+
+# Node / Next.js (also covered in swms-app/.gitignore)
+node_modules/
+.next/
+/DOCUMENTATION/01-PROJECT-PROPOSAL.md
+
+# Local consolidated coding instructions and agent entry point
+/instruction.md
+/AGENTS.md
+
+# Local instruction audit and deletion-proposal record
+/instructions.md
+
+# Presentation deck (local only until the team decides to publish it)
+PRESENTATION/
