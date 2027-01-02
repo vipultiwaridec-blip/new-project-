@@ -3,7 +3,6 @@
 
 <div align="center">
 
-<img src="./media-generation-wide-github-readme-banner-dark-0-614fcf58-f5a9-48f8-8c82-dc1f94957823.webp" width="100%" alt="SWMS — Smart Waste Management System"/>
 
 <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=22&pause=1000&color=2E7D32&center=true&vCenter=true&width=700&lines=Most+waste+apps+stop+at+%22complaint+submitted.%22;SWMS+closes+the+loop.;Report+%E2%86%92+Assign+%E2%86%92+Fix+with+proof+%E2%86%92+Resident+confirms" alt="Typing SVG"/>
 
